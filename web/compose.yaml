@@ -1,0 +1,14 @@
+# 一条命令部署：docker compose up -d --build
+# 端口可配置防冲突：WEB_PORT=18080 docker compose up -d --build
+services:
+  web:
+    build: .
+    container_name: ai-learning-web
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

@@ -25,8 +25,18 @@ export interface Checkin {
   durationMin: number
   status: CheckinStatus
   summary: string
+  /** 兼容旧版的卡点原文（一行一条）；权威状态在 AppState.blockers */
   blocker: string
   updatedAt: string
+}
+
+/** 单个卡点：独立 ID，一行一条；改写成新文本即新 ID，不继承旧 resolved */
+export interface BlockerItem {
+  id: string
+  unitId: string
+  text: string
+  resolved: boolean
+  createdAt: string
 }
 
 export interface PointsEntry {
@@ -52,15 +62,19 @@ export interface Redemption {
   date: string
 }
 
+export type ThemeMode = 'system' | 'light' | 'dark'
+
 export interface AppState {
+  version: 2
   checkins: Record<string, Checkin>
+  blockers: BlockerItem[]
   points: PointsEntry[]
   rewards: Reward[]
   redemptions: Redemption[]
-  gapChecked: Record<string, boolean>
+  /** 查漏清单单一状态源：key = `${unitId}:${清单文本}`，true = 已掌握/已解决。单元视图与卡点视图共用 */
   gapResolved: Record<string, boolean>
   mindmaps: Record<string, unknown>
   githubUrl: string
   codexNotes: string
-  theme: 'light' | 'dark'
+  theme: ThemeMode
 }

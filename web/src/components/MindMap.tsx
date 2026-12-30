@@ -20,10 +20,12 @@ interface Props {
   saved: unknown
   dark: boolean
   onSave: (data: unknown) => void
+  onError: (msg: string) => void
 }
 
-// 可编辑思维导图：增删改节点、拖拽、折叠（mind-elixir 内置），编辑自动保存，可导出 PNG。
-export default function MindMap({ unit, saved, dark, onSave }: Props) {
+// 可编辑思维导图：增删改节点、拖拽、折叠（mind-elixir 内置），
+// operation 与 expandNode（折叠/展开）事件都落盘，刷新后恢复；可导出 PNG。
+export default function MindMap({ unit, saved, dark, onSave, onError }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const mindRef = useRef<MindElixirInstance | null>(null)
   const saveRef = useRef(onSave)
@@ -48,8 +50,10 @@ export default function MindMap({ unit, saved, dark, onSave }: Props) {
     mindRef.current = mind
     const handler = () => saveRef.current(mind.getData())
     mind.bus.addListener('operation', handler)
+    mind.bus.addListener('expandNode', handler)
     return () => {
       mind.bus.removeListener('operation', handler)
+      mind.bus.removeListener('expandNode', handler)
       mind.destroy()
       mindRef.current = null
     }
@@ -62,17 +66,22 @@ export default function MindMap({ unit, saved, dark, onSave }: Props) {
   }, [dark])
 
   const exportPng = async () => {
-    const blob = await mindRef.current?.exportPng()
-    if (!blob) return
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${unit.title}-思维导图.png`
-    a.click()
-    URL.revokeObjectURL(url)
+    try {
+      const blob = await mindRef.current?.exportPng()
+      if (!blob) throw new Error('导图尚未就绪')
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${unit.title}-思维导图.png`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      onError(`导出图片失败：${e instanceof Error ? e.message : String(e)}`)
+    }
   }
 
   const reset = () => {
+    if (!window.confirm('重置为预置导图将覆盖你当前的编辑内容，确定继续吗？')) return
     const data = seedData(unit)
     mindRef.current?.refresh(data)
     onSave(data)
@@ -81,7 +90,7 @@ export default function MindMap({ unit, saved, dark, onSave }: Props) {
   return (
     <div className="animate-[fadeUp_.5s_ease_both]">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-slate-500 dark:text-slate-400">双击改节点，Tab 加子节点，Enter 加同级，拖拽调整，编辑自动保存。</span>
+        <span className="text-slate-500 dark:text-slate-400">双击改节点，Tab 加子节点，Enter 加同级，拖拽调整，折叠状态与编辑都会自动保存。</span>
         <button onClick={exportPng} className="ml-auto rounded-lg bg-indigo-600 px-3 py-1.5 text-white transition hover:bg-indigo-500">导出图片</button>
         <button onClick={reset} className="rounded-lg border border-slate-300 px-3 py-1.5 transition hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800">重置为预置</button>
       </div>

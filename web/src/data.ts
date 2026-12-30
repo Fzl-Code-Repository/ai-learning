@@ -1,6 +1,8 @@
 import type { Unit } from './types'
 
-// 第一周预置学习单元。视频链接为已核实地址，原样使用。
+// 第一周预置学习单元。
+// 视频链接来源：由 Merlin 于 2026-12-30 提供并核实，原样使用（非用户占位、非候选链接）。
+// merlinSummary 为 Merlin 预置总结，界面标注「学习参考」，待结合用户实际总结动态生成。
 export const UNITS: Unit[] = [
   {
     id: 'u1',
