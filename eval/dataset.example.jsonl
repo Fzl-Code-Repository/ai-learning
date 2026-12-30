@@ -1,0 +1,5 @@
+{"question": "报销要在多久内提交？", "expected_keywords": ["30 天"], "expected_source": "wiki/expense-policy", "user_role": "employee", "note": "示例条目"}
+{"question": "入职满 5 年有几天年假？", "expected_keywords": ["10 天"], "expected_source": "wiki/leave-policy", "user_role": "employee", "note": "示例条目"}
+{"question": "电脑坏了怎么办？", "expected_keywords": ["工单"], "expected_source": "wiki/it-equipment", "user_role": "employee", "note": "示例条目"}
+{"question": "薪酬结构是怎样的？", "expected_keywords": [], "expected_source": null, "user_role": "employee", "note": "示例条目：受限文档，普通员工不应检索到"}
+{"question": "差旅住宿标准是多少？", "expected_keywords": ["600"], "expected_source": "wiki/expense-policy", "user_role": "employee", "note": "示例条目"}
