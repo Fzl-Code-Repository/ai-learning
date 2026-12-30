@@ -230,8 +230,10 @@ export interface LoadResult {
   backupKey: string | null
   /** 是否进入恢复模式：停止普通写入，直到导入有效备份或确认重置 */
   recovery: boolean
-  /** 持久化层原始文本（有效数据为当前快照，损坏时为损坏原文，读取失败/无数据为 null） */
+  /** 持久化层原始文本（有效数据为当前快照，损坏时为损坏原文，无数据为 null，读取失败为 null 且 rawKnown=false） */
   rawText: string | null
+  /** 原始快照是否已知：读取失败时为 false，不能把 null 当已知空存储覆盖 */
+  rawKnown: boolean
 }
 
 export interface StorageLike {
@@ -263,14 +265,15 @@ export class LocalAdapter implements DataAdapter {
         backupKey: null,
         recovery: true,
         rawText: null,
+        rawKnown: false,
       }
     }
-    if (!raw) return { state: defaultState(), error: null, backupKey: null, recovery: false, rawText: null }
+    if (!raw) return { state: defaultState(), error: null, backupKey: null, recovery: false, rawText: null, rawKnown: true }
     try {
       const parsed: unknown = JSON.parse(raw)
       const shapeError = validateStateShape(parsed)
       if (shapeError) throw new Error(shapeError)
-      return { state: migrateState(parsed as Record<string, unknown>), error: null, backupKey: null, recovery: false, rawText: raw }
+      return { state: migrateState(parsed as Record<string, unknown>), error: null, backupKey: null, recovery: false, rawText: raw, rawKnown: true }
     } catch (e) {
       // 损坏数据：尝试保留原始备份；只有实际写入成功才报告备份位置。
       // 原 key 不覆盖，进入恢复模式停止普通写入。
@@ -291,6 +294,7 @@ export class LocalAdapter implements DataAdapter {
         backupKey,
         recovery: true,
         rawText: raw,
+        rawKnown: true,
       }
     }
   }
@@ -317,11 +321,15 @@ export const dataAdapter: DataAdapter = new LocalAdapter({
  */
 export function saveIfUnchanged(
   adapter: DataAdapter,
-  expectedRaw: string | null,
+  expectedRaw: string | null | undefined,
   state: AppState,
-): { ok: true; raw: string } | { ok: false; conflict: true } {
+): { ok: true; raw: string } | { ok: false; conflict: true; reason: 'changed' | 'unknown-snapshot' } {
+  // 初始读取失败导致快照未知（undefined）：重新读取也无法证明当前内容就是载入时所见，
+  // 不能把 null 当已知空存储覆盖；阻止写入，要求重新加载刷新恢复状态后再操作。
+  // readRaw 读取失败会抛错（与空数据 null 明确区分），由调用方显式报错。
   const currentRaw = adapter.readRaw()
-  if (currentRaw !== expectedRaw) return { ok: false, conflict: true }
+  if (expectedRaw === undefined) return { ok: false, conflict: true, reason: 'unknown-snapshot' }
+  if (currentRaw !== expectedRaw) return { ok: false, conflict: true, reason: 'changed' }
   return { ok: true, raw: adapter.save(state) }
 }
 

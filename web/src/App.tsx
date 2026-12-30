@@ -27,7 +27,7 @@ export default function App() {
   )
   const stateRef = useRef(state)
   stateRef.current = state
-  const lastRawRef = useRef<string | null>(initial.rawText)
+  const lastRawRef = useRef<string | null | undefined>(initial.rawKnown ? initial.rawText : undefined)
   const recoveryRef = useRef(recovery)
   recoveryRef.current = recovery
   const redeemingRef = useRef(false)
@@ -39,7 +39,7 @@ export default function App() {
 
   /**
    * 唯一写入口：先落盘成功才更新界面状态。
-   * - 恢复模式下阻止普通写入（force 仅用于导入有效备份/确认重置）
+   * - 恢复模式下阻止普通写入（force 仅允许进入恢复导入/确认重置，不绕过快照校验）
    * - 写入前比较持久化快照，其他标签已更新则阻止并提示重新加载，不静默覆盖
    * - 保存失败显式报错并返回 false，绝不显示成功庆祝
    */
@@ -51,17 +51,19 @@ export default function App() {
     const resolved0 = typeof next === 'function' ? (next as (p: AppState) => AppState)(stateRef.current) : next
     const resolved: AppState = { ...resolved0, revision: stateRef.current.revision + 1 }
     try {
-      if (opts?.force) {
-        lastRawRef.current = dataAdapter.save(resolved)
-      } else {
-        const result = saveIfUnchanged(dataAdapter, lastRawRef.current, resolved)
-        if (!result.ok) {
-          setConflict(true)
-          showToast('检测到其他标签页已更新数据，本次保存已阻止以免覆盖。请重新加载页面后再操作（当前表单输入还保留在本页）。')
-          return false
-        }
-        lastRawRef.current = result.raw
+      // force 仅允许从恢复模式进入恢复/重置操作，不绕过最新持久化快照校验：
+      // 恢复导入与重置同样走 saveIfUnchanged，比较本页载入的损坏原始文本与当前 readRaw。
+      const result = saveIfUnchanged(dataAdapter, lastRawRef.current, resolved)
+      if (!result.ok) {
+        setConflict(true)
+        showToast(
+          recoveryRef.current
+            ? '其他标签已恢复/更新，当前恢复页面过期，请重新加载。本次操作已阻止，未覆盖现有数据，恢复保护未解除。'
+            : '检测到其他标签页已更新数据，本次保存已阻止以免覆盖。请重新加载页面后再操作（当前表单输入还保留在本页）。',
+        )
+        return false
       }
+      lastRawRef.current = result.raw
     } catch (e) {
       showToast(`保存失败，数据未写入：${e instanceof Error ? e.message : String(e)}。请导出备份或清理浏览器存储后重试。`)
       return false
@@ -221,9 +223,11 @@ export default function App() {
             </div>
           </div>
         )}
-        {conflict && !recovery && (
+        {conflict && (
           <div role="alert" className="mb-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-            其他标签页已更新学习数据。为避免覆盖，本页的保存已被阻止；你当前表单里的输入还保留着，请先复制重要内容，再重新加载页面。
+            {recovery
+              ? '其他标签已恢复/更新，当前恢复页面过期。为避免覆盖已恢复的数据，本页的恢复/重置已被阻止，恢复保护未解除。请重新加载页面查看最新状态。'
+              : '其他标签页已更新学习数据。为避免覆盖，本页的保存已被阻止；你当前表单里的输入还保留着，请先复制重要内容，再重新加载页面。'}
             <button onClick={() => window.location.reload()} className="ml-3 rounded-lg bg-amber-600 px-3 py-1 text-white">重新加载</button>
           </div>
         )}

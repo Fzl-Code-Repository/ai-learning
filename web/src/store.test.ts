@@ -147,3 +147,71 @@ describe('Round2 多标签冲突与损坏恢复', () => {
     expect(after.error).toBeNull()
   })
 })
+
+describe('Round3 恢复模式并发覆盖', () => {
+  it('A 恢复+保存后，B 旧恢复页重置与导入旧备份均被阻止，数据与积分不变', () => {
+    const corrupt = 'corrupt{{{'
+    const storage = fakeStorage({ [STORAGE_KEY]: corrupt })
+    const adapter = new LocalAdapter(storage)
+    const pageA = adapter.load()
+    const pageB = adapter.load()
+    expect(pageA.recovery && pageB.recovery).toBe(true)
+    expect(pageA.rawText).toBe(corrupt)
+    // A 恢复有效备份并保存新记录（u1 + 150 分）
+    const recovered = defaultState()
+    recovered.checkins.u1 = { unitId: 'u1', date: '2026-12-30', durationMin: 60, status: 'done', summary: 'A 恢复后新记录', blocker: '', updatedAt: 'x' }
+    recovered.points.push(
+      { id: 'p1', key: 'checkin:u1', amount: 100, reason: '完成打卡', date: '2026-12-30' },
+      { id: 'p2', key: 'summary:u1', amount: 50, reason: '学习总结', date: '2026-12-30' },
+    )
+    expect(saveIfUnchanged(adapter, pageA.rawKnown ? pageA.rawText : undefined, { ...recovered, revision: 2 }).ok).toBe(true)
+    const afterA = storage.data[STORAGE_KEY]
+    // B 旧恢复页确认重置：被阻止
+    const reset = saveIfUnchanged(adapter, pageB.rawKnown ? pageB.rawText : undefined, { ...defaultState(), revision: 1 })
+    expect(reset.ok).toBe(false)
+    if (!reset.ok) expect(reset.reason).toBe('changed')
+    // B 旧恢复页导入旧备份：同样被阻止
+    const oldBackup = parseBackup(exportBackup(defaultState()))
+    const imp = saveIfUnchanged(adapter, pageB.rawKnown ? pageB.rawText : undefined, { ...oldBackup, revision: 1 })
+    expect(imp.ok).toBe(false)
+    // 数据与积分原样保留
+    expect(storage.data[STORAGE_KEY]).toBe(afterA)
+    const persisted = JSON.parse(storage.data[STORAGE_KEY])
+    expect(persisted.checkins.u1.summary).toBe('A 恢复后新记录')
+    expect(persisted.points.reduce((s: number, p: { amount: number }) => s + p.amount, 0)).toBe(150)
+  })
+  it('初始读取失败快照未知：不把 null 当空存储覆盖，阻止写入', () => {
+    const existing = JSON.stringify({ ...defaultState(), revision: 3 })
+    let failRead = true
+    const storage: StorageLike & { data: Record<string, string> } = {
+      data: { [STORAGE_KEY]: existing },
+      getItem: (k) => {
+        if (failRead) throw new Error('read failed')
+        return k in storage.data ? storage.data[k] : null
+      },
+      setItem: (k, v) => { storage.data[k] = v },
+    }
+    const adapter = new LocalAdapter(storage)
+    const initial = adapter.load()
+    expect(initial.recovery).toBe(true)
+    expect(initial.rawKnown).toBe(false)
+    expect(initial.rawText).toBeNull()
+    failRead = false // 之后可读，但本页快照仍未知
+    const r = saveIfUnchanged(adapter, initial.rawKnown ? initial.rawText : undefined, { ...defaultState(), revision: 1 })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toBe('unknown-snapshot')
+    expect(storage.data[STORAGE_KEY]).toBe(existing)
+    // 重新加载后快照已知，恢复状态刷新，可正常操作
+    const reloaded = adapter.load()
+    expect(reloaded.rawKnown).toBe(true)
+    expect(reloaded.recovery).toBe(false)
+  })
+  it('读取失败与空数据明确区分：空存储 rawKnown=true 可首次保存', () => {
+    const storage = fakeStorage()
+    const adapter = new LocalAdapter(storage)
+    const initial = adapter.load()
+    expect(initial.rawKnown).toBe(true)
+    expect(initial.rawText).toBeNull()
+    expect(saveIfUnchanged(adapter, initial.rawText, { ...defaultState(), revision: 1 }).ok).toBe(true)
+  })
+})
