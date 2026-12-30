@@ -69,6 +69,12 @@ export default function Units({ state, selected, dark, onSelect, onSave, commit,
   return (
     <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
       <div className="space-y-2.5">
+        <button
+          onClick={() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          className="w-full rounded-2xl bg-indigo-600 px-4 py-3 font-semibold text-white shadow transition hover:bg-indigo-500"
+        >
+          ⚡ 快速打卡「{selected.title}」
+        </button>
         {UNITS.map((u, i) => {
           const c = state.checkins[u.id]
           return (

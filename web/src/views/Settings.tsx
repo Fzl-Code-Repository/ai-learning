@@ -36,8 +36,10 @@ export default function Settings({ state, commit, showToast }: Props) {
 
   const doImport = async (file: File) => {
     try {
+      // 先深层校验，非法备份直接拒绝、不覆盖现有数据
       const imported = parseBackup(await file.text())
-      if (!window.confirm('导入备份将覆盖当前全部学习数据，确定继续吗？')) return
+      if (!window.confirm('导入备份将覆盖当前全部学习数据。覆盖前会自动下载一份当前数据备份，确定继续吗？')) return
+      doExport()
       if (commit(imported)) {
         setGithubUrl(imported.githubUrl)
         setCodexNotes(imported.codexNotes)

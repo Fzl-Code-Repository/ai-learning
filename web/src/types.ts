@@ -66,6 +66,8 @@ export type ThemeMode = 'system' | 'light' | 'dark'
 
 export interface AppState {
   version: 2
+  /** 每次成功写入递增；多标签冲突检测用。旧版 v2 数据缺失时按 0 处理 */
+  revision: number
   checkins: Record<string, Checkin>
   blockers: BlockerItem[]
   points: PointsEntry[]
